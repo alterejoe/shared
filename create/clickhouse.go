@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
-	"github.com/ClickHouse/clickhouse-go/v2/driver"
 	"github.com/alterejoe/shared/structs"
 )
 
