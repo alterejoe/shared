@@ -1,0 +1,33 @@
+# Publish a Go module to the Forgejo package registry on tag.
+#
+# Forgejo's Go registry is upload-only: it does not proxy git, so every
+# version must be PUT as a module zip. Go builds that zip itself — we ask
+# `go mod download` for the module at the tagged version and upload the file
+# it writes into the module cache. That guarantees the archive matches the
+# format both the registry and the go client validate, instead of hand-rolling
+# a zip prefix that Go will reject.
+#
+# Tag format: auth0/v0.1.1 -> module .../shared/auth0, version v0.1.1
+when:
+  - event: tag
+    ref: refs/tags/auth0/**
+
+steps:
+  - name: publish
+    image: golang:1.26-alpine
+    environment:
+      MODULE: forgejo.tail2baa79.ts.net/upswing2220/shared/auth0
+      REGISTRY: https://forgejo.tail2baa79.ts.net/api/packages/upswing2220/go
+      REGISTRY_USER:
+        from_secret: forgejo_registry_user
+      REGISTRY_TOKEN:
+        from_secret: forgejo_registry_token
+    commands:
+      - 'apk add --no-cache git curl jq'
+      - 'VERSION="$${CI_COMMIT_TAG#auth0/}"'
+      - 'git config --global url."https://$${REGISTRY_USER}:$${REGISTRY_TOKEN}@forgejo.tail2baa79.ts.net/".insteadOf "https://forgejo.tail2baa79.ts.net/"'
+      - 'export GOPRIVATE="forgejo.tail2baa79.ts.net/*" GONOSUMDB="forgejo.tail2baa79.ts.net/*"'
+      - 'mkdir -p /tmp/fetch && cd /tmp/fetch && go mod init fetch >/dev/null'
+      - 'ZIP="$$(GOPROXY=direct go mod download -json "$${MODULE}@$${VERSION}" | jq -r .Zip)"'
+      - 'test -s "$$ZIP" || { echo "no zip produced for $${MODULE}@$${VERSION}"; exit 1; }'
+      - 'curl -fsS -u "$${REGISTRY_USER}:$${REGISTRY_TOKEN}" -X PUT --upload-file "$$ZIP" "$${REGISTRY}/upload"'
